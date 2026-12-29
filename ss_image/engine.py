@@ -63,11 +63,24 @@ def _load_diffusers_model():
         use_safetensors=True,
     )
     if has_cuda:
-        if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_slicing"):
-            pipe.vae.enable_slicing()
+        if hasattr(pipe, "enable_attention_slicing"):
+            pipe.enable_attention_slicing("auto")
+        if hasattr(pipe, "vae"):
+            if hasattr(pipe.vae, "enable_slicing"):
+                pipe.vae.enable_slicing()
+            if hasattr(pipe.vae, "enable_tiling"):
+                pipe.vae.enable_tiling()
         pipe.enable_model_cpu_offload()
     else:
-        # Load lightweight fp16 weights from disk (1.75 GB), then compute safely on CPU in float32
+        # Optimize for low-RAM Windows/Linux CPU: max attention slicing + VAE slicing + balanced threads
+        torch.set_num_threads(max(1, (os.cpu_count() or 4) - 1))
+        if hasattr(pipe, "enable_attention_slicing"):
+            pipe.enable_attention_slicing("max")
+        if hasattr(pipe, "vae"):
+            if hasattr(pipe.vae, "enable_slicing"):
+                pipe.vae.enable_slicing()
+            if hasattr(pipe.vae, "enable_tiling"):
+                pipe.vae.enable_tiling()
         pipe.to("cpu", dtype=torch.float32)
     return {"kind": "diffusers", "model": pipe, "disk_gb": disk_gb, "device": "cuda" if has_cuda else "cpu", "repo": repo_id}
 
@@ -138,18 +151,24 @@ def run_with_engine(
     else:
         import torch  # type: ignore
         dev = eng.get("device", "cpu")
+        repo_low = eng.get("repo", "").lower()
         if dev == "cuda":
             torch.cuda.reset_peak_memory_stats()
         gen = torch.Generator(device=dev).manual_seed(int(seed))
-        # SDXL-Turbo uses guidance_scale=0.0 and 1-4 steps cleanly
-        eff_steps = max(1, min(int(steps), 4)) if "turbo" in eng.get("repo", "").lower() else int(steps)
+        # sd-turbo is natively trained at 512px (faster & sharper on CPU); sdxl-turbo handles 640px+
+        gen_w, gen_h = int(width), int(height)
+        if "sd-turbo" in repo_low and max(gen_w, gen_h) > 512:
+            ratio = 512.0 / float(max(gen_w, gen_h))
+            gen_w = max(256, int(round(gen_w * ratio / 64.0)) * 64)
+            gen_h = max(256, int(round(gen_h * ratio / 64.0)) * 64)
+        eff_steps = max(1, min(int(steps), 4)) if "turbo" in repo_low else int(steps)
         with torch.inference_mode():
             out = model(
                 prompt=prompt,
-                width=width,
-                height=height,
+                width=gen_w,
+                height=gen_h,
                 num_inference_steps=eff_steps,
-                guidance_scale=0.0 if "turbo" in eng.get("repo", "").lower() else 5.0,
+                guidance_scale=0.0 if "turbo" in repo_low else 5.0,
                 generator=gen,
             )
         pil_img = out.images[0]
