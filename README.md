@@ -1,5 +1,7 @@
 # SS-Image 1.0 — Local HD AI Image Generation for Low-RAM Machines (0đ)
 
+[English](README.en.md) | [Tiếng Việt](README.md)
+
 > **Tạo ảnh AI độ phân giải HD `1280×1280` ngay trên máy cấu hình vừa / máy yếu (Apple Silicon 8–16 GB RAM) — hoàn toàn offline, 0đ chi phí API, không tràn RAM.**
 
 ![SS-Image 1.0 Comparison — Raw Q4 640x640 vs HD 1280x1280 with GFPGAN v1.4](docs/comparison_raw_vs_hd.png)
