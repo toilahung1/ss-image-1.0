@@ -171,7 +171,29 @@ def serve_worker(port: int = 8791, host: str = "127.0.0.1", idle_unload_sec: int
             self.wfile.write(raw)
 
         def do_GET(self):
-            if self.path == "/health":
+            clean_path = self.path.split("?", 1)[0]
+            if clean_path in ("/", "/index.html"):
+                ui_file = pathlib.Path(__file__).resolve().parent.parent / "ui" / "index.html"
+                if ui_file.exists():
+                    raw = ui_file.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+            if clean_path.startswith("/outputs/"):
+                fname = pathlib.Path(clean_path).name
+                img_f = pathlib.Path.cwd() / "outputs" / fname
+                if img_f.exists() and img_f.is_file():
+                    raw = img_f.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/png")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                    return
+            if clean_path == "/health":
                 self._send_json(200, {"ok": True, "loaded": state.model is not None, "model": "SS-Image 1.0"})
                 return
             self._send_json(404, {"ok": False})
@@ -183,13 +205,20 @@ def serve_worker(port: int = 8791, host: str = "127.0.0.1", idle_unload_sec: int
             try:
                 length = int(self.headers.get("Content-Length", "0"))
                 body = json.loads(self.rfile.read(length).decode("utf-8"))
+                out_req = str(body.get("output", "")).strip()
+                if not out_req:
+                    fname = f"ss_{int(time.time())}_{int(body.get('seed', 42))}.png"
+                    out_req = str(pathlib.Path.cwd() / "outputs" / fname)
+                    rel_url = f"/outputs/{fname}"
+                else:
+                    rel_url = f"/outputs/{pathlib.Path(out_req).name}"
                 with state.lock:
                     model, disk_gb, load_sec = state.ensure_loaded()
                     res = run_with_model(
                         model,
                         disk_gb,
                         prompt=str(body.get("prompt", "")).strip(),
-                        out_path=str(body.get("output", "output.png")).strip(),
+                        out_path=out_req,
                         width=int(body.get("width", 640)),
                         height=int(body.get("height", 640)),
                         steps=int(body.get("steps", 6)),
@@ -200,6 +229,7 @@ def serve_worker(port: int = 8791, host: str = "127.0.0.1", idle_unload_sec: int
                         image_path=body.get("image_path") or None,
                         image_strength=body.get("image_strength"),
                     )
+                    res["url"] = rel_url
                     state.last_used = time.time()
                 self._send_json(200, res)
             except Exception as e:

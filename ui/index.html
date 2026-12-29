@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SS-Image 1.0 — Local HD AI Image Studio (0đ)</title>
+  <style>
+    :root {
+      --bg: #faf9f5; --card: #ffffff; --border: #e5e0d5; --ink: #1f1e1b;
+      --muted: #625d54; --accent: #c96442; --accent-h: #b55432; --soft: #fdf3ee;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--ink); line-height: 1.5;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 32px 20px 60px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+    h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+    .badge {
+      background: #edf7f1; color: #2b6e49; border: 1px solid #cbe6d3;
+      font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 99px;
+    }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 780px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 20px; box-shadow: 0 2px 10px rgba(31, 30, 27, 0.03);
+    }
+    label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+    textarea, select, input[type="number"] {
+      width: 100%; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      font-size: 14px; font-family: inherit; background: #fff; color: var(--ink); outline: none;
+    }
+    textarea:focus, select:focus, input:focus { border-color: var(--accent); }
+    textarea { min-height: 110px; resize: vertical; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+    .chk { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 13.5px; cursor: pointer; }
+    .btn {
+      margin-top: 18px; width: 100%; border: none; border-radius: 10px; padding: 12px 16px;
+      background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; cursor: pointer;
+    }
+    .btn:hover { background: var(--accent-h); }
+    .btn:disabled { opacity: 0.6; cursor: wait; }
+    .preview {
+      aspect-ratio: 1 / 1; background: #f3f0e8; border: 1px dashed var(--border); border-radius: 12px;
+      display: flex; align-items: center; justify-content: center; overflow: hidden; color: var(--muted); font-size: 14px;
+    }
+    .preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .meta { margin-top: 12px; font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .dl {
+      display: none; margin-top: 12px; text-align: center; text-decoration: none;
+      padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border);
+      color: var(--ink); font-size: 14px; font-weight: 600; background: var(--bg);
+    }
+    .dl:hover { background: #efeae0; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>SS-Image 1.0 Studio</h1>
+        <div class="sub">Z-Image-Turbo Q4 (5.9 GB ROM · 6.5 GB RAM) + GFPGAN Umeyama HD · 100% Local Offline</div>
+      </div>
+      <div class="badge" id="status-badge">● Local Worker Ready</div>
+    </header>
+    <div class="grid">
+      <div class="card">
+        <label for="prompt">Mô tả ảnh (Tiếng Anh cho độ nét cao nhất)</label>
+        <textarea id="prompt" placeholder="editorial studio portrait of a young Vietnamese woman wearing a cream linen blazer, soft window key light, 85mm lens, photorealistic"></textarea>
+        <div class="row">
+          <div>
+            <label for="ratio">Tỷ lệ khung hình</label>
+            <select id="ratio">
+              <option value="640x640" selected>1:1 Vuông (1280×1280 HD)</option>
+              <option value="512x768">2:3 Dọc (1024×1536 HD)</option>
+              <option value="768x512">3:2 Ngang (1536×1024 HD)</option>
+            </select>
+          </div>
+          <div>
+            <label for="steps">Chế độ tốc độ / độ nét</label>
+            <select id="steps">
+              <option value="4">Fast · 4 steps (~24s)</option>
+              <option value="6" selected>Balanced · 6 steps (~37s)</option>
+              <option value="8">Pro · 8 steps (~48s)</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label for="seed">Seed (-1 = ngẫu nhiên)</label>
+            <input id="seed" type="number" value="-1" />
+          </div>
+          <div>
+            <label for="upscale">Upscale HD</label>
+            <select id="upscale">
+              <option value="2.0" selected>2× HD (1280px)</option>
+              <option value="1.0">1× Raw (640px)</option>
+            </select>
+          </div>
+        </div>
+        <label class="chk">
+          <input id="enhance" type="checkbox" checked />
+          Bật phục hồi khuôn mặt GFPGAN v1.4 (Umeyama 5-pt, +2.1s)
+        </label>
+        <button class="btn" id="gen-btn" onclick="generate()">Tạo ảnh HD (0đ Local)</button>
+      </div>
+      <div class="card">
+        <div class="preview" id="preview">Ảnh tạo ra sẽ hiển thị tại đây</div>
+        <div class="meta" id="meta"></div>
+        <a class="dl" id="dl-link" download>↓ Tải ảnh PNG HD</a>
+      </div>
+    </div>
+  </div>
+  <script>
+    async function generate() {
+      const prompt = document.getElementById('prompt').value.trim();
+      if (!prompt) return alert('Hãy nhập mô tả ảnh trước nhé!');
+      const [w, h] = document.getElementById('ratio').value.split('x').map(Number);
+      const steps = Number(document.getElementById('steps').value);
+      let seed = Number(document.getElementById('seed').value);
+      if (isNaN(seed) || seed < 0) seed = Math.floor(Math.random() * 1000000);
+      const upscale = Number(document.getElementById('upscale').value);
+      const enhance = document.getElementById('enhance').checked;
+
+      const btn = document.getElementById('gen-btn');
+      const prev = document.getElementById('preview');
+      const meta = document.getElementById('meta');
+      const dl = document.getElementById('dl-link');
+      btn.disabled = true; btn.textContent = 'Đang tạo ảnh trên Apple Silicon...';
+      prev.textContent = 'Đang chạy Z-Image Q4 + GFPGAN... (~35-40s)';
+      meta.textContent = ''; dl.style.display = 'none';
+
+      try {
+        const res = await fetch('/generate', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt, width: w, height: h, steps, seed, enhance, upscale })
+        });
+        const d = await res.json();
+        if (!d.ok) throw new Error(d.error || 'Generation failed');
+        prev.innerHTML = `<img src="${d.url}?t=${Date.now()}" alt="Generated image" />`;
+        meta.innerHTML = `<span>${d.width}×${d.height} · ${d.gen_sec}s (+${d.filter_ms}ms)</span><span>RAM: ${d.peak_ram_gb} GB · Seed: ${d.seed}</span>`;
+        dl.href = d.url; dl.download = `ss_image_${d.seed}.png`; dl.style.display = 'block';
+      } catch (e) {
+        prev.textContent = 'Lỗi: ' + e.message;
+      } finally {
+        btn.disabled = false; btn.textContent = 'Tạo ảnh HD (0đ Local)';
+      }
+    }
+  </script>
+</body>
+</html>

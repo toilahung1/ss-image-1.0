@@ -53,24 +53,25 @@ Số liệu đo trực tiếp trên cùng `seed=2026`, `6 steps`:
 
 ---
 
-## 4. Cài đặt & Sử dụng nhanh
+## 4. Triển khai về máy trong 1 phút (Không cần biết lập trình)
 
 ### Yêu cầu hệ thống
-- macOS Apple Silicon (M1 / M2 / M3 / M4), tối thiểu **16 GB Unified Memory** (có thể chạy trên 8–12 GB ở độ phân giải `512×512` + `steps=4`).
-- Python 3.10+.
+- macOS Apple Silicon (M1 / M2 / M3 / M4), khuyến nghị **16 GB Unified Memory** (chạy được trên 8–12 GB ở `512×512`, `4 steps`).
+- Python 3.10+ và ~7 GB dung lượng trống (để tự tải trọng số Q4 ở lần chạy đầu — trọng số không đóng gói trực tiếp trong Git vì giới hạn dung lượng GitHub).
 
-### Bước 1: Cài đặt thư viện
+### Cách 1 (Khuyên dùng): Chạy Web Studio có sẵn giao diện trong 3 dòng lệnh
+Mở **Terminal** trên Mac và dán 3 lệnh sau:
 ```bash
 git clone https://github.com/toilahung1/ss-image-1.0.git
 cd ss-image-1.0
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+./run.sh
 ```
-*(Lần chạy đầu tiên, hệ thống sẽ tự tải trọng số `Z-Image-Turbo Q4` ~5.9 GB từ HuggingFace và 2 file ONNX `YuNet` + `GFPGAN v1.4` vào `~/.cache/ss-image/models`.)*
+- Lần đầu chạy, `./run.sh` sẽ tự gọi `./install.sh` để tạo môi trường ảo `.venv`, cài thư viện (`MLX`, `mflux`, `ONNX Runtime`) và **tự mở giao diện Web Studio** tại `http://127.0.0.1:8791`.
+- Khi bấm **Tạo ảnh HD** lần đầu, hệ thống tự tải trọng số `Z-Image-Turbo Q4` (~5.9 GB) từ HuggingFace và 2 file ONNX (`YuNet` + `GFPGAN v1.4`) vào `~/.cache/ss-image/models`. Các lần sau hoàn toàn offline 0đ!
 
-### Bước 2: Tạo ảnh trực tiếp qua CLI
+### Cách 2: Tạo ảnh trực tiếp qua dòng lệnh (CLI)
 ```bash
+source .venv/bin/activate
 # Chế độ mặc định (6 steps -> 1280x1280 HD + GFPGAN)
 python cli.py \
   --prompt "editorial studio portrait of a young Vietnamese woman wearing a cream linen blazer, soft window key light, 85mm lens, photorealistic" \
@@ -78,13 +79,13 @@ python cli.py \
   --steps 6 \
   --seed 2026
 
-# Chế độ nhanh cho máy cấu hình thấp (4 steps, ~25s)
+# Chế độ nhanh cho máy cấu hình thấp (4 steps, ~24s)
 python cli.py --prompt "minimalist ceramic coffee cup on oak table, morning sunlight" --steps 4 --output coffee.png
 ```
 
-### Bước 3: Chạy Warm HTTP API Server (tích hợp vào Web UI / Copilot)
+### Cách 3: Tích hợp Warm HTTP API vào ứng dụng khác
 ```bash
-python cli.py --serve --port 8791
+./run.sh   # hoặc: python cli.py --serve --port 8791
 ```
 Gọi API tạo ảnh:
 ```bash

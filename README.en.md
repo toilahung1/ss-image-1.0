@@ -44,16 +44,16 @@ Measured on the exact same `seed=2026`, `6 steps`:
 
 ---
 
-## 4. Quickstart
+## 4. 1-Minute Local Deployment (Built-in Web Studio + CLI)
 
 ```bash
 git clone https://github.com/toilahung1/ss-image-1.0.git
 cd ss-image-1.0
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+./run.sh
 ```
+`./run.sh` automatically sets up `.venv`, installs dependencies via `./install.sh`, starts the Warm HTTP Server, and opens the built-in **SS-Image 1.0 Web Studio** at `http://127.0.0.1:8791`.
 
-*(First run auto-downloads `Z-Image-Turbo Q4` ~5.9 GB from HuggingFace and `YuNet` + `GFPGAN v1.4` ONNX into `~/.cache/ss-image/models`.)*
+*(First generation auto-downloads `Z-Image-Turbo Q4` ~5.9 GB from HuggingFace and `YuNet` + `GFPGAN v1.4` ONNX into `~/.cache/ss-image/models` — subsequent runs are 100% offline.)*
 
 ### CLI Usage
 ```bash
