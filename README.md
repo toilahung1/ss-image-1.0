@@ -53,21 +53,28 @@ Số liệu đo trực tiếp trên cùng `seed=2026`, `6 steps`:
 
 ---
 
-## 4. Triển khai về máy trong 1 phút (Không cần biết lập trình)
+## 4. Triển khai về máy trong 1 phút (Hỗ trợ cả macOS, Windows & Linux)
 
-### Yêu cầu hệ thống
-- macOS Apple Silicon (M1 / M2 / M3 / M4), khuyến nghị **16 GB Unified Memory** (chạy được trên 8–12 GB ở `512×512`, `4 steps`).
-- Python 3.10+ và ~7 GB dung lượng trống (để tự tải trọng số Q4 ở lần chạy đầu — trọng số không đóng gói trực tiếp trong Git vì giới hạn dung lượng GitHub).
+**Tự động chọn lõi tối ưu theo máy (Dual-Backend):**
+- **macOS Apple Silicon (M1 / M2 / M3 / M4)**: Chạy lõi **MLX + `Z-Image-Turbo Q4`** (`5.903 GB ROM · 6.554 GB RAM`).
+- **Windows / Linux (NVIDIA CUDA hoặc CPU)**: Tự động chạy lõi **PyTorch Diffusers (`SDXL-Turbo FP16` + CPU Offload)** — **tuyệt đối không cài `mlx` trên Windows** nên không bị lỗi chặn DLL / Application Control.
 
-### Cách 1 (Khuyên dùng): Chạy Web Studio có sẵn giao diện trong 3 dòng lệnh
-Mở **Terminal** trên Mac và dán 3 lệnh sau:
+### Trên Windows (Click đúp hoặc dán vào Command Prompt / PowerShell)
+```bat
+git clone https://github.com/toilahung1/ss-image-1.0.git
+cd ss-image-1.0
+run.bat
+```
+*(Nếu dùng card NVIDIA CUDA muốn nhanh gấp 10× trên Windows, cài thêm PyTorch CUDA từ `pytorch.org` trong `.venv`.)*
+
+### Trên macOS Apple Silicon & Linux
 ```bash
 git clone https://github.com/toilahung1/ss-image-1.0.git
 cd ss-image-1.0
 ./run.sh
 ```
-- Lần đầu chạy, `./run.sh` sẽ tự gọi `./install.sh` để tạo môi trường ảo `.venv`, cài thư viện (`MLX`, `mflux`, `ONNX Runtime`) và **tự mở giao diện Web Studio** tại `http://127.0.0.1:8791`.
-- Khi bấm **Tạo ảnh HD** lần đầu, hệ thống tự tải trọng số `Z-Image-Turbo Q4` (~5.9 GB) từ HuggingFace và 2 file ONNX (`YuNet` + `GFPGAN v1.4`) vào `~/.cache/ss-image/models`. Các lần sau hoàn toàn offline 0đ!
+- Lần đầu chạy, `./run.sh` (hoặc `run.bat`) tự tạo `.venv`, cài đúng thư viện theo hệ điều hành và **tự mở giao diện Web Studio** tại `http://127.0.0.1:8791`.
+- Khi bấm **Tạo ảnh HD** lần đầu, hệ thống tự tải trọng số từ HuggingFace và 2 file ONNX (`YuNet` + `GFPGAN v1.4`) vào `~/.cache/ss-image/models`. Các lần sau hoàn toàn offline 0đ!
 
 ### Cách 2: Tạo ảnh trực tiếp qua dòng lệnh (CLI)
 ```bash

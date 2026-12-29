@@ -44,16 +44,26 @@ Measured on the exact same `seed=2026`, `6 steps`:
 
 ---
 
-## 4. 1-Minute Local Deployment (Built-in Web Studio + CLI)
+## 4. 1-Minute Local Deployment (macOS Apple Silicon, Windows & Linux)
 
+**Automatic Dual-Backend Selection:**
+- **macOS Apple Silicon (M1/M2/M3/M4)**: Native **MLX + `Z-Image-Turbo Q4`** (`5.903 GB ROM · 6.554 GB Peak RAM`).
+- **Windows / Linux (NVIDIA CUDA or CPU)**: Native **PyTorch Diffusers (`SDXL-Turbo FP16` + CPU Offload)** — never installs `mlx` on Windows (avoids DLL / Application Control issues).
+
+### Windows (1-click)
+```bat
+git clone https://github.com/toilahung1/ss-image-1.0.git
+cd ss-image-1.0
+run.bat
+```
+
+### macOS Apple Silicon & Linux (1-click)
 ```bash
 git clone https://github.com/toilahung1/ss-image-1.0.git
 cd ss-image-1.0
 ./run.sh
 ```
-`./run.sh` automatically sets up `.venv`, installs dependencies via `./install.sh`, starts the Warm HTTP Server, and opens the built-in **SS-Image 1.0 Web Studio** at `http://127.0.0.1:8791`.
-
-*(First generation auto-downloads `Z-Image-Turbo Q4` ~5.9 GB from HuggingFace and `YuNet` + `GFPGAN v1.4` ONNX into `~/.cache/ss-image/models` — subsequent runs are 100% offline.)*
+Both launchers automatically set up `.venv`, install OS-specific dependencies, start the Warm HTTP Server, and open the built-in **SS-Image 1.0 Web Studio** at `http://127.0.0.1:8791`.
 
 ### CLI Usage
 ```bash

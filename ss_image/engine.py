@@ -1,25 +1,39 @@
 #!/usr/bin/env python3
 """
-SS-Image 1.0 — Ultra-Light Local HD Image Generation Engine for Apple Silicon / Low-RAM Machines.
-Pipeline: Z-Image-Turbo Q4 (4-bit MLX, FP16 compute) -> YuNet + GFPGAN v1.4 ONNX -> 2x Lanczos HD.
+SS-Image 1.0 — Cross-Platform Ultra-Light Local HD AI Image Generation Engine (0 VND Offline).
+Auto-selects optimal backend:
+  - macOS Apple Silicon (arm64): MLX + mflux (Z-Image-Turbo Q4 4-bit, FP16 compute)
+  - Windows / Linux (NVIDIA CUDA / CPU): PyTorch + Diffusers (SDXL-Turbo / Z-Image FP16 + CPU offload)
+Shared HD Post-Processing: Lanczos 2x (Y-Channel) + YuNet + GFPGAN v1.4 ONNX (Umeyama 5-pt).
 """
 from __future__ import annotations
 
 import gc
 import json
+import os
 import pathlib
+import platform
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import mlx.core as mx
-from mflux.models.common.config.model_config import ModelConfig
-from mflux.models.z_image.variants.z_image import ZImage
-
 from .face_restorer import restore_and_upscale
 
 
-def load_zimage_q4(use_fp16: bool = True):
+def detect_backend() -> str:
+    forced = os.environ.get("SS_IMAGE_BACKEND", "").strip().lower()
+    if forced in ("mlx", "diffusers"):
+        return forced
+    if platform.system() == "Darwin" and platform.machine().lower() in ("arm64", "aarch64"):
+        return "mlx"
+    return "diffusers"
+
+
+def _load_mlx_model(use_fp16: bool = True):
+    import mlx.core as mx  # type: ignore
+    from mflux.models.common.config.model_config import ModelConfig  # type: ignore
+    from mflux.models.z_image.variants.z_image import ZImage  # type: ignore
+
     cp = mx.float16 if use_fp16 else None
     model = ZImage(quantize=4, model_config=ModelConfig.z_image_turbo(), compute_precision=cp)
     disk_gb = 5.903
@@ -28,12 +42,61 @@ def load_zimage_q4(use_fp16: bool = True):
         snaps = list(hub.iterdir())
         if snaps:
             disk_gb = round(sum(f.stat().st_size for f in snaps[0].rglob("*") if f.is_file()) / 1e9, 3)
-    return model, disk_gb
+    return {"kind": "mlx", "model": model, "disk_gb": disk_gb}
 
 
-def run_with_model(
-    model,
-    disk_gb: float,
+def _load_diffusers_model():
+    import torch  # type: ignore
+    from diffusers import AutoPipelineForText2Image  # type: ignore
+
+    has_cuda = torch.cuda.is_available()
+    dtype = torch.float16 if has_cuda else torch.float32
+    repo_id = os.environ.get("SS_IMAGE_DIFFUSERS_REPO", "stabilityai/sdxl-turbo")
+    pipe = AutoPipelineForText2Image.from_pretrained(
+        repo_id,
+        torch_dtype=dtype,
+        variant="fp16" if has_cuda else None,
+        use_safetensors=True,
+    )
+    if has_cuda:
+        if hasattr(pipe, "vae") and hasattr(pipe.vae, "enable_slicing"):
+            pipe.vae.enable_slicing()
+        pipe.enable_model_cpu_offload()
+    else:
+        pipe.to("cpu")
+    return {"kind": "diffusers", "model": pipe, "disk_gb": 6.5, "device": "cuda" if has_cuda else "cpu", "repo": repo_id}
+
+
+def load_engine():
+    backend = detect_backend()
+    if backend == "mlx":
+        return _load_mlx_model(use_fp16=True)
+    return _load_diffusers_model()
+
+
+def _unload_engine(eng: dict | None):
+    if not eng:
+        return
+    kind = eng.get("kind")
+    eng.clear()
+    gc.collect()
+    if kind == "mlx":
+        try:
+            import mlx.core as mx  # type: ignore
+            mx.clear_cache()
+        except Exception:
+            pass
+    elif kind == "diffusers":
+        try:
+            import torch  # type: ignore
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
+
+
+def run_with_engine(
+    eng: dict,
     prompt: str,
     out_path: str,
     width: int = 640,
@@ -46,20 +109,50 @@ def run_with_model(
     image_path: str | None = None,
     image_strength: float | None = None,
 ) -> dict:
-    mx.reset_peak_memory()
+    kind = eng["kind"]
+    model = eng["model"]
+    disk_gb = eng["disk_gb"]
     t_gen0 = time.time()
-    gen_kw = dict(seed=seed, prompt=prompt, num_inference_steps=steps, height=height, width=width)
-    if image_path:
-        gen_kw["image_path"] = str(image_path)
-        if image_strength is not None:
-            gen_kw["image_strength"] = float(image_strength)
-    gen = model.generate_image(**gen_kw)
-    gen_sec = round(time.time() - t_gen0, 2)
-    peak_gb = round(mx.get_peak_memory() / 1e9, 3)
+    peak_gb = 0.0
 
-    pil_img = gen.image if hasattr(gen, "image") else gen
-    del gen
-    mx.clear_cache()
+    if kind == "mlx":
+        import mlx.core as mx  # type: ignore
+        mx.reset_peak_memory()
+        gen_kw = dict(seed=seed, prompt=prompt, num_inference_steps=steps, height=height, width=width)
+        if image_path:
+            gen_kw["image_path"] = str(image_path)
+            if image_strength is not None:
+                gen_kw["image_strength"] = float(image_strength)
+        gen = model.generate_image(**gen_kw)
+        gen_sec = round(time.time() - t_gen0, 2)
+        peak_gb = round(mx.get_peak_memory() / 1e9, 3)
+        pil_img = gen.image if hasattr(gen, "image") else gen
+        del gen
+        mx.clear_cache()
+        model_label = "SS-Image 1.0 (MLX Z-Image-Turbo Q4 FP16)"
+    else:
+        import torch  # type: ignore
+        dev = eng.get("device", "cpu")
+        if dev == "cuda":
+            torch.cuda.reset_peak_memory_stats()
+        gen = torch.Generator(device=dev).manual_seed(int(seed))
+        # SDXL-Turbo uses guidance_scale=0.0 and 1-4 steps cleanly
+        eff_steps = max(1, min(int(steps), 4)) if "turbo" in eng.get("repo", "").lower() else int(steps)
+        with torch.inference_mode():
+            out = model(
+                prompt=prompt,
+                width=width,
+                height=height,
+                num_inference_steps=eff_steps,
+                guidance_scale=0.0 if "turbo" in eng.get("repo", "").lower() else 5.0,
+                generator=gen,
+            )
+        pil_img = out.images[0]
+        gen_sec = round(time.time() - t_gen0, 2)
+        if dev == "cuda":
+            peak_gb = round(torch.cuda.max_memory_allocated() / 1e9, 3)
+            torch.cuda.empty_cache()
+        model_label = f"SS-Image 1.0 (Diffusers {eng.get('repo')} · {dev.upper()})"
 
     filter_ms = 0
     faces_restored = 0
@@ -71,11 +164,11 @@ def run_with_model(
     out_p.parent.mkdir(parents=True, exist_ok=True)
     pil_img.save(str(out_p), format="PNG", compress_level=1)
     save_ms = int(round((time.time() - t_save0) * 1000))
-    mx.clear_cache()
 
     return {
         "ok": True,
-        "model": "SS-Image 1.0 (Z-Image-Turbo Q4 FP16)",
+        "backend": kind,
+        "model": model_label,
         "output": str(out_p),
         "gen_width": width,
         "gen_height": height,
@@ -107,49 +200,45 @@ def generate_one(
     image_strength: float | None = None,
 ) -> dict:
     t0 = time.time()
-    model, disk_gb = load_zimage_q4(use_fp16=True)
+    eng = load_engine()
     load_sec = round(time.time() - t0, 2)
-    res = run_with_model(
-        model, disk_gb, prompt, out_path, width, height, steps, seed,
+    res = run_with_engine(
+        eng, prompt, out_path, width, height, steps, seed,
         enhance=enhance, upscale=upscale, load_sec=load_sec,
         image_path=image_path, image_strength=image_strength,
     )
-    del model
-    gc.collect()
-    mx.clear_cache()
+    _unload_engine(eng)
     return res
 
 
 class WarmModelState:
-    """Keeps Q4 weights resident in RAM across requests (0s reload) and auto-unloads after idle timeout."""
+    """Keeps model resident in RAM/VRAM across requests (0s reload) and auto-unloads after idle timeout."""
 
     def __init__(self, idle_unload_sec: int = 600):
         self.lock = threading.Lock()
-        self.model = None
-        self.disk_gb = 0.0
+        self.eng: dict | None = None
         self.last_used = 0.0
         self.idle_unload_sec = idle_unload_sec
 
     def ensure_loaded(self):
-        if self.model is not None:
+        if self.eng is not None:
             self.last_used = time.time()
-            return self.model, self.disk_gb, 0.0
+            return self.eng, 0.0
         t0 = time.time()
-        self.model, self.disk_gb = load_zimage_q4(use_fp16=True)
+        self.eng = load_engine()
         self.last_used = time.time()
-        return self.model, self.disk_gb, round(time.time() - t0, 2)
+        return self.eng, round(time.time() - t0, 2)
 
     def maybe_unload_idle(self):
         with self.lock:
-            if self.model is not None and (time.time() - self.last_used) > self.idle_unload_sec:
-                del self.model
-                self.model = None
-                gc.collect()
-                mx.clear_cache()
+            if self.eng is not None and (time.time() - self.last_used) > self.idle_unload_sec:
+                _unload_engine(self.eng)
+                self.eng = None
 
 
 def serve_worker(port: int = 8791, host: str = "127.0.0.1", idle_unload_sec: int = 600) -> None:
     state = WarmModelState(idle_unload_sec=idle_unload_sec)
+    backend_name = detect_backend()
 
     def _reaper():
         while True:
@@ -194,7 +283,7 @@ def serve_worker(port: int = 8791, host: str = "127.0.0.1", idle_unload_sec: int
                     self.wfile.write(raw)
                     return
             if clean_path == "/health":
-                self._send_json(200, {"ok": True, "loaded": state.model is not None, "model": "SS-Image 1.0"})
+                self._send_json(200, {"ok": True, "loaded": state.eng is not None, "backend": backend_name, "model": "SS-Image 1.0"})
                 return
             self._send_json(404, {"ok": False})
 
@@ -213,10 +302,9 @@ def serve_worker(port: int = 8791, host: str = "127.0.0.1", idle_unload_sec: int
                 else:
                     rel_url = f"/outputs/{pathlib.Path(out_req).name}"
                 with state.lock:
-                    model, disk_gb, load_sec = state.ensure_loaded()
-                    res = run_with_model(
-                        model,
-                        disk_gb,
+                    eng, load_sec = state.ensure_loaded()
+                    res = run_with_engine(
+                        eng,
                         prompt=str(body.get("prompt", "")).strip(),
                         out_path=out_req,
                         width=int(body.get("width", 640)),
@@ -236,5 +324,5 @@ def serve_worker(port: int = 8791, host: str = "127.0.0.1", idle_unload_sec: int
                 self._send_json(500, {"ok": False, "error": str(e)})
 
     server = ThreadingHTTPServer((host, port), Handler)
-    print(f"[SS-Image 1.0] Warm HTTP Worker listening on http://{host}:{port}", flush=True)
+    print(f"[SS-Image 1.0] Warm HTTP Worker ({backend_name}) listening on http://{host}:{port}", flush=True)
     server.serve_forever()
