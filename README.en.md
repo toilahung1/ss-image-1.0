@@ -48,7 +48,8 @@ Measured on the exact same `seed=2026`, `6 steps`:
 
 **Automatic Dual-Backend Selection:**
 - **macOS Apple Silicon (M1/M2/M3/M4)**: Native **MLX + `Z-Image-Turbo Q4`** (`5.903 GB ROM · 6.554 GB Peak RAM`).
-- **Windows / Linux (NVIDIA CUDA or CPU)**: Native **PyTorch Diffusers (`SDXL-Turbo FP16` + CPU Offload)** — never installs `mlx` on Windows (avoids DLL / Application Control issues).
+- **Windows / Linux CPU-only (Ultra-Light)**: Automatically selects **`sd-turbo` (`fp16` weights, ~1.75 GB disk — ~2.1 GB total with GFPGAN)** so it fits even on machines with only ~3 GB free disk, never downloading 13 GB FP32 weights or `mlx`.
+- **Windows / Linux NVIDIA CUDA**: Automatically runs **`sdxl-turbo` (`fp16` + CPU Offload, ~6.5 GB disk)**.
 
 ### Windows (1-click)
 ```bat

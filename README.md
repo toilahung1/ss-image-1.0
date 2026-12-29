@@ -57,7 +57,8 @@ Số liệu đo trực tiếp trên cùng `seed=2026`, `6 steps`:
 
 **Tự động chọn lõi tối ưu theo máy (Dual-Backend):**
 - **macOS Apple Silicon (M1 / M2 / M3 / M4)**: Chạy lõi **MLX + `Z-Image-Turbo Q4`** (`5.903 GB ROM · 6.554 GB RAM`).
-- **Windows / Linux (NVIDIA CUDA hoặc CPU)**: Tự động chạy lõi **PyTorch Diffusers (`SDXL-Turbo FP16` + CPU Offload)** — **tuyệt đối không cài `mlx` trên Windows** nên không bị lỗi chặn DLL / Application Control.
+- **Windows / Linux không có GPU rời (CPU)**: Tự động chọn **`sd-turbo` bản `fp16` siêu nhẹ chỉ ~1.75 GB ổ cứng** (tổng kèm GFPGAN ~2.1 GB — chạy gọn ngay cả khi ổ `C:` chỉ còn ~3 GB trống!), không tải bản FP32 13 GB và không cài `mlx`.
+- **Windows / Linux có NVIDIA CUDA**: Tự động chạy **`sdxl-turbo` bản `fp16`** (~6.5 GB ROM + CPU Offload).
 
 ### Trên Windows (Click đúp hoặc dán vào Command Prompt / PowerShell)
 ```bat

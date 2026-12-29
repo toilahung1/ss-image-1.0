@@ -50,12 +50,16 @@ def _load_diffusers_model():
     from diffusers import AutoPipelineForText2Image  # type: ignore
 
     has_cuda = torch.cuda.is_available()
-    dtype = torch.float16 if has_cuda else torch.float32
-    repo_id = os.environ.get("SS_IMAGE_DIFFUSERS_REPO", "stabilityai/sdxl-turbo")
+    # Low-disk / CPU machines default to sd-turbo fp16 (~1.7 GB disk, fits in <3 GB free space!)
+    # CUDA GPUs default to sdxl-turbo fp16 (~6.5 GB disk)
+    default_repo = "stabilityai/sdxl-turbo" if has_cuda else "stabilityai/sd-turbo"
+    repo_id = os.environ.get("SS_IMAGE_DIFFUSERS_REPO", default_repo)
+    disk_gb = 6.5 if "sdxl" in repo_id.lower() else 1.75
+
     pipe = AutoPipelineForText2Image.from_pretrained(
         repo_id,
-        torch_dtype=dtype,
-        variant="fp16" if has_cuda else None,
+        torch_dtype=torch.float16,
+        variant="fp16",
         use_safetensors=True,
     )
     if has_cuda:
@@ -63,8 +67,9 @@ def _load_diffusers_model():
             pipe.vae.enable_slicing()
         pipe.enable_model_cpu_offload()
     else:
-        pipe.to("cpu")
-    return {"kind": "diffusers", "model": pipe, "disk_gb": 6.5, "device": "cuda" if has_cuda else "cpu", "repo": repo_id}
+        # Load lightweight fp16 weights from disk (1.75 GB), then compute safely on CPU in float32
+        pipe.to("cpu", dtype=torch.float32)
+    return {"kind": "diffusers", "model": pipe, "disk_gb": disk_gb, "device": "cuda" if has_cuda else "cpu", "repo": repo_id}
 
 
 def load_engine():
