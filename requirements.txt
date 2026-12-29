@@ -1,0 +1,6 @@
+mflux>=0.9.0
+mlx>=0.22.0
+opencv-python>=4.9.0
+onnxruntime>=1.18.0
+pillow>=10.0.0
+numpy>=1.26.0
