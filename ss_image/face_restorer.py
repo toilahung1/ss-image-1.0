@@ -71,10 +71,44 @@ def _get_feather_mask() -> np.ndarray:
     global _FEATHER_MASK
     if _FEATHER_MASK is None:
         mask = np.zeros((512, 512), dtype=np.float32)
-        cv2.ellipse(mask, (256, 260), (200, 220), 0, 0, 360, 1.0, -1)
-        mask = cv2.GaussianBlur(mask, (51, 51), 22)
+        cv2.ellipse(mask, (256, 260), (190, 210), 0, 0, 360, 1.0, -1)
+        mask = cv2.GaussianBlur(mask, (61, 61), 26)
         _FEATHER_MASK = mask[..., None]
     return _FEATHER_MASK
+
+
+def _estimate_similarity_5pt(src: np.ndarray, dst: np.ndarray) -> Optional[np.ndarray]:
+    """Stable least-squares (Umeyama) 2D similarity transform for 5 landmarks (no LMEDS eye tilt)."""
+    src_m = src.mean(axis=0)
+    dst_m = dst.mean(axis=0)
+    src_c = src - src_m
+    dst_c = dst - dst_m
+    var = float(np.sum(src_c ** 2))
+    if var < 1e-6:
+        return None
+    cov = (dst_c.T @ src_c) / len(src)
+    u, s, vt = np.linalg.svd(cov)
+    d = np.ones(2, dtype=np.float32)
+    if np.linalg.det(u) * np.linalg.det(vt) < 0:
+        d[1] = -1.0
+    r = u @ np.diag(d) @ vt
+    scale = float(np.sum(s * d)) / (var / len(src))
+    t = dst_m - scale * (r @ src_m)
+    m = np.zeros((2, 3), dtype=np.float32)
+    m[:, :2] = scale * r
+    m[:, 2] = t
+    return m
+
+
+def _is_frontal_enough(pts: np.ndarray, bw: float) -> bool:
+    """Skip extreme side profiles where 5-point FFHQ warp distorts eyes."""
+    le, re, nose = pts[0], pts[1], pts[2]
+    eye_dist = float(np.linalg.norm(re - le))
+    if eye_dist < max(16.0, bw * 0.22):
+        return False
+    ex_min, ex_max = min(float(le[0]), float(re[0])), max(float(le[0]), float(re[0]))
+    margin = eye_dist * 0.18
+    return (ex_min - margin) <= float(nose[0]) <= (ex_max + margin)
 
 
 def _detect_faces(bgr: np.ndarray, score_thresh: float = 0.78) -> np.ndarray:
@@ -103,7 +137,7 @@ def _restore_crop_512(sess: ort.InferenceSession, crop_rgb: np.ndarray) -> np.nd
 def restore_and_upscale(
     pil_img: Image.Image,
     upscale: float = 2.0,
-    face_weight: float = 0.82,
+    face_weight: float = 0.55,
 ) -> Tuple[Image.Image, int, int]:
     """
     Upscale image cleanly with Lanczos + Y-channel unsharp mask and restore all detected faces via GFPGAN v1.4.
@@ -138,14 +172,18 @@ def restore_and_upscale(
             if bw < 48 or bh < 48:
                 continue
             pts = face[4:14].reshape(5, 2).astype(np.float32)
-            M, _ = cv2.estimateAffinePartial2D(pts, _FFHQ_512, method=cv2.LMEDS)
+            if not _is_frontal_enough(pts, bw):
+                continue
+            M = _estimate_similarity_5pt(pts, _FFHQ_512)
             if M is None:
                 continue
+            # Adaptive weight: gentler on large/close-up faces to preserve natural eye gaze
+            eff_fw = min(fw, 0.52) if min(bw, bh) >= 180 else min(max(fw, 0.62), 0.68)
             crop_rgb = cv2.warpAffine(
-                rgb, M, (512, 512), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT_101
+                rgb, M, (512, 512), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE
             )
             restored_512 = _restore_crop_512(sess, crop_rgb)
-            blended_512 = restored_512.astype(np.float32) * fw + crop_rgb.astype(np.float32) * (1.0 - fw)
+            blended_512 = restored_512.astype(np.float32) * eff_fw + crop_rgb.astype(np.float32) * (1.0 - eff_fw)
 
             inv_M = cv2.invertAffineTransform(M)
             warped_face = cv2.warpAffine(blended_512, inv_M, (w, h), flags=cv2.INTER_CUBIC)

@@ -64,7 +64,7 @@ def run_with_model(
     filter_ms = 0
     faces_restored = 0
     if enhance:
-        pil_img, filter_ms, faces_restored = restore_and_upscale(pil_img, upscale=upscale, face_weight=0.82)
+        pil_img, filter_ms, faces_restored = restore_and_upscale(pil_img, upscale=upscale, face_weight=0.55)
 
     t_save0 = time.time()
     out_p = pathlib.Path(out_path)
